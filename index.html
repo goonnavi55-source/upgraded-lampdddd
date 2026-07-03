@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CAINE ENGINE — Living World AI</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/PointerLockControls.js"></script>
+<style>
+  :root {
+    --void: #07090d;
+    --void-2: #0d1119;
+    --panel: #0f1420ee;
+    --spore: #39f2c4;
+    --spore-dim: #1c6d5c;
+    --bloom: #c77dff;
+    --gold: #ffcf6b;
+    --mist: #8a94a6;
+    --line: #1c2433;
+    --text: #e9edf3;
+    --blood: #ff4d4d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%;
+    background: var(--void); color: var(--text);
+    font-family: 'Consolas', 'SF Mono', ui-monospace, monospace;
+    overflow: hidden;
+  }
+  #canvas-wrap { position: fixed; inset: 0; }
+  canvas { display: block; outline: none; }
+
+  #veil { position: fixed; inset: 0; background: var(--void); display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 18px; z-index: 100; transition: .9s ease; }
+  #veil.hide { opacity: 0; pointer-events: none; }
+  .seed-mark { width: 64px; height: 64px; border-radius: 50%; border: 1px solid var(--spore); box-shadow: 0 0 24px var(--spore-dim), inset 0 0 20px var(--spore-dim); animation: pulse 2.2s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { transform: scale(1); opacity: .7; } 50% { transform: scale(1.15); opacity: 1; } }
+  #veil h1 { font-weight: 400; letter-spacing: .4em; font-size: 13px; color: var(--mist); text-transform: uppercase; margin: 0; }
+
+  .eyebrow { font-size: 10px; letter-spacing: .28em; text-transform: uppercase; color: var(--spore); margin: 0 0 6px 0; opacity: .85; }
+
+  #title-block { position: fixed; top: 22px; left: 26px; z-index: 10; pointer-events: none; max-width: 300px; }
+  #title-block h1 { font-family: 'Times New Roman', serif; font-style: italic; font-weight: 400; font-size: 26px; margin: 0 0 4px 0; letter-spacing: .01em; color: var(--text); text-shadow: 0 0 18px rgba(57,242,196,.25); }
+  #title-block p { margin: 0; font-size: 11.5px; color: var(--mist); line-height: 1.5; }
+
+  #score-block { position: fixed; top: 22px; right: 370px; z-index: 10; text-align: right; pointer-events: none; }
+  #score-block .eyebrow { text-align: right; }
+  #score-num { font-family: 'Times New Roman', serif; font-style: italic; font-size: 38px; color: var(--gold); text-shadow: 0 0 20px rgba(255,207,107,.35); line-height: 1; transition: transform 0.3s, color 0.3s; }
+  #score-sub { font-size: 10.5px; color: var(--mist); margin-top: 4px; }
+
+  #player-hud {
+      position: fixed; top: 30px; left: 50%; transform: translateX(-50%);
+      color: #ffcf6b; font-family: 'Consolas', monospace; font-size: 20px;
+      font-weight: bold; text-shadow: 0 0 10px rgba(255,207,107,0.8), 2px 2px 0px #000;
+      z-index: 15; pointer-events: none; display: none; letter-spacing: 0.1em;
+      text-align: center;
+  }
+  #ai-hud { color: #c77dff; font-size: 16px; margin-top: 5px; text-shadow: 0 0 10px rgba(199,125,255,0.8), 2px 2px 0px #000; }
+
+  #ai-speech {
+      position: absolute; top: 0; left: 0; transform: translate(-50%, -100%);
+      background: rgba(15, 20, 32, 0.9); color: var(--bloom); border: 1px solid var(--bloom);
+      padding: 8px 12px; border-radius: 6px; pointer-events: none; font-size: 12px;
+      display: none; z-index: 50; box-shadow: 0 0 15px rgba(199, 125, 255, 0.3);
+      font-weight: bold; letter-spacing: 0.05em; text-transform: uppercase;
+  }
+  #ai-speech::after {
+      content: ''; position: absolute; bottom: -5px; left: 50%; transform: translateX(-50%);
+      border-width: 5px 5px 0; border-style: solid; border-color: var(--bloom) transparent transparent transparent;
+  }
+
+  #dock { position: fixed; left: 26px; bottom: 178px; z-index: 20; display: flex; gap: 10px; align-items: center; }
+  .btn { background: var(--panel); border: 1px solid var(--line); color: var(--text); padding: 13px 20px; border-radius: 3px; cursor: pointer; font-family: 'Consolas', monospace; font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; transition: .2s, transform .15s, box-shadow .2s; backdrop-filter: blur(6px); font-weight: bold; }
+  .btn:hover { border-color: var(--spore); box-shadow: 0 0 16px rgba(57,242,196,.18); transform: translateY(-1px); }
+  .btn:disabled { opacity: .35; cursor: not-allowed; transform: none; box-shadow: none; }
+  .btn.primary { border-color: var(--spore-dim); color: var(--spore); }
+
+  /* ---- Chat / Chronicle (right) ---- */
+  #chronicle { position: fixed; top: 0; right: 0; height: 100%; width: 350px; background: var(--panel); border-left: 1px solid var(--line); z-index: 15; backdrop-filter: blur(10px); transform: translateX(100%); transition: .4s cubic-bezier(.2,.8,.2,1); display: flex; flex-direction: column; }
+  #chronicle.open { transform: translateX(0); }
+  #chronicle-tab { position: absolute; top: 50%; right: 100%; transform: translateY(-50%); z-index: 16; background: var(--panel); border: 1px solid var(--line); border-right: none; padding: 16px 8px; cursor: pointer; writing-mode: vertical-rl; font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--mist); border-radius: 4px 0 0 4px; }
+
+  #chat-messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+  #chat-messages::-webkit-scrollbar { width: 6px; }
+  #chat-messages::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+
+  .chat-msg { background: rgba(28, 36, 51, 0.5); padding: 12px; border-radius: 4px; font-size: 12px; line-height: 1.5; border-left: 2px solid var(--mist); word-wrap: break-word; }
+  .chat-msg.engine { border-left-color: var(--spore); color: rgba(233, 237, 243, 0.9); font-family: 'Consolas', monospace; }
+  .chat-msg.engine .header { color: var(--spore); font-size: 11px; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.1em; font-weight: bold; }
+  .chat-msg.user { border-left-color: var(--bloom); align-self: flex-end; background: rgba(199, 125, 255, 0.05); }
+  .chat-msg.user .header { color: var(--bloom); font-size: 10px; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.1em; }
+
+  #chat-input-area { padding: 15px; border-top: 1px solid var(--line); display: flex; gap: 10px; flex-direction: column; background: rgba(7, 9, 13, 0.5); }
+  .input-row { display: flex; gap: 8px; }
+  #chat-input { flex: 1; background: var(--void-2); border: 1px solid var(--line); color: var(--text); padding: 10px; font-family: 'Consolas', monospace; font-size: 12px; border-radius: 3px; outline: none; transition: 0.2s; }
+
+  .icon-btn { background: var(--void-2); border: 1px solid var(--line); color: var(--mist); width: 36px; height: 36px; border-radius: 3px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+
+  .reward-btn { background: none; border: 1px solid var(--gold); color: var(--gold); padding: 6px 12px; font-size: 10px; font-family: 'Consolas', monospace; cursor: pointer; border-radius: 3px; margin-top: 10px; opacity: 0.8; letter-spacing: 0.1em; text-transform: uppercase; font-weight: bold; }
+  .reward-btn:hover { opacity: 1; background: rgba(255, 207, 107, 0.2); }
+  .punish-btn { border-color: var(--blood); color: var(--blood); }
+  .punish-btn:hover { background: rgba(255, 77, 77, 0.2); }
+
+  #drag-tip { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); font-size: 11px; letter-spacing: 0.2em; color: var(--mist); opacity: 0; transition: 1s; pointer-events: none; text-transform: uppercase; background: rgba(0,0,0,0.5); padding: 5px 15px; border-radius: 4px; }
+  #drag-tip.visible { opacity: 1; }
+
+  #crosshair { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 14px; height: 14px; z-index: 10; pointer-events: none; opacity: 0; transition: 0.3s; }
+  #crosshair::before, #crosshair::after { content: ''; position: absolute; background: rgba(255,77,77,0.8); }
+  #crosshair::before { top: 6px; left: 0; width: 14px; height: 2px; }
+  #crosshair::after { top: 0; left: 6px; width: 2px; height: 14px; }
+  #crosshair.visible { opacity: 1; }
+
+  /* ---- Materials / Palette side strip (left) ---- */
+  #side-strip { position: fixed; top: 130px; left: 26px; z-index: 12; width: 148px; display: flex; flex-direction: column; gap: 14px; pointer-events: none; }
+  .strip-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 10px; backdrop-filter: blur(8px); }
+  .strip-panel .eyebrow { margin-bottom: 8px; }
+  #tex-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .tex-swatch { width: 100%; aspect-ratio: 1; border-radius: 3px; border: 1px solid var(--line); background-size: cover; position: relative; overflow: hidden; }
+  .tex-swatch span { position: absolute; bottom: 0; left: 0; right: 0; font-size: 6.5px; text-align: center; background: rgba(0,0,0,.6); color: var(--text); letter-spacing: .05em; text-transform: uppercase; padding: 1px 0; }
+  #palette-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .color-swatch { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25); box-shadow: 0 0 8px rgba(0,0,0,.4); }
+
+  /* ---- Bottom console ---- */
+  #console-panel { position: fixed; left: 0; right: 350px; bottom: 0; height: 150px; z-index: 14; background: rgba(7,9,13,.92); border-top: 1px solid var(--line); backdrop-filter: blur(8px); display: flex; flex-direction: column; transition: right .4s cubic-bezier(.2,.8,.2,1); }
+  #console-panel.wide { right: 0; }
+  #console-header { padding: 6px 14px; border-bottom: 1px solid var(--line); font-size: 10px; letter-spacing: .2em; color: var(--spore); text-transform: uppercase; display: flex; justify-content: space-between; }
+  #console-header .dot { display:inline-block; width:7px; height:7px; border-radius:50%; background: var(--spore); box-shadow: 0 0 8px var(--spore); margin-right: 6px; animation: pulse 1.6s ease-in-out infinite; }
+  #console-body { flex: 1; overflow-y: auto; padding: 8px 14px; font-size: 11.5px; line-height: 1.6; color: var(--spore); }
+  #console-body::-webkit-scrollbar { width: 5px; }
+  #console-body::-webkit-scrollbar-thumb { background: var(--line); }
+  .console-line { white-space: pre-wrap; opacity: 0; animation: fadeIn .3s forwards; }
+  .console-line.dim { color: var(--mist); }
+  @keyframes fadeIn { to { opacity: 1; } }
+</style>
+</head>
+<body>
+
+<div id="canvas-wrap"></div>
+<div id="crosshair"></div>
+<div id="player-hud">
+    YOU: <span id="hud-player">0</span> GLOINKS<br>
+    <div id="ai-hud">CAINE: <span id="hud-ai">0</span> GLOINKS</div>
+</div>
+
+<div id="ai-speech">Hello there!</div>
+
+<div id="veil">
+  <div class="seed-mark"></div>
+  <h1>EVOLUTION MATRIX</h1>
+</div>
+
+<div id="title-block">
+  <p class="eyebrow">RINGMASTER OFFLINE</p>
+  <h1>CAINE ENGINE</h1>
+  <p>An AI with its own mind builds worlds. Talk to it. Play in what it makes.</p>
+</div>
+
+<div id="score-block">
+  <p class="eyebrow">CAINE'S APPROVAL</p>
+  <div id="score-num">0</div>
+  <div id="score-sub">Its Life Force</div>
+</div>
+
+<div id="side-strip">
+  <div class="strip-panel">
+    <p class="eyebrow">MATERIALS IN USE</p>
+    <div id="tex-grid"></div>
+  </div>
+  <div class="strip-panel">
+    <p class="eyebrow">PALETTE</p>
+    <div id="palette-row"></div>
+  </div>
+</div>
+
+<div id="console-panel">
+  <div id="console-header"><span><span class="dot"></span>CAINE // LIVE GENERATION LOG</span><span id="console-status">idle</span></div>
+  <div id="console-body"></div>
+</div>
+
+<div id="drag-tip">CLICK TO ENTER • WASD TO WALK • CLICK TO SHOOT • ESC TO MENU</div>
+
+<div id="dock">
+  <button class="btn primary" id="btn-awaken">AWAKEN CAINE</button>
+  <button class="btn" id="btn-generate" disabled>ASK FOR A NEW WORLD</button>
+</div>
+
+<div id="chronicle">
+  <div id="chronicle-tab">CHRONICLE</div>
+  <div id="chat-messages"></div>
+  <div id="chat-input-area">
+    <div class="input-row">
+      <input type="text" id="chat-input" placeholder="Tell CAINE what to build (or ask it anything)..." disabled>
+      <button class="icon-btn" id="btn-send" title="Send" disabled>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+// =========================================================================
+// CAINE ENGINE — an AI with its own mind builds the world, you play in it.
+// =========================================================================
+
+// ---------- THREE.JS CORE SETUP ----------
+const canvasWrap = document.getElementById('canvas-wrap');
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x07090d, 0.0022);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 3000);
+camera.position.set(0, 5, 0);
+
+const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+canvasWrap.appendChild(renderer.domElement);
+
+const controls = new THREE.PointerLockControls(camera, document.body);
+scene.add(controls.getObject());
+
+// --- FPS GUN MODEL ---
+const gunGroup = new THREE.Group();
+const gunGeo = new THREE.BoxGeometry(0.5, 0.5, 2);
+const gunMat = new THREE.MeshStandardMaterial({color: 0x333333, metalness: 0.8, roughness: 0.2});
+const gunMesh = new THREE.Mesh(gunGeo, gunMat);
+gunMesh.position.set(1.2, -1, -2);
+gunGroup.add(gunMesh);
+const barrelGeo = new THREE.CylinderGeometry(0.1, 0.1, 1);
+const barrelMat = new THREE.MeshStandardMaterial({color: 0x111111, metalness: 0.9});
+const barrel = new THREE.Mesh(barrelGeo, barrelMat);
+barrel.rotation.x = Math.PI / 2;
+barrel.position.set(1.2, -0.8, -3);
+gunGroup.add(barrel);
+camera.add(gunGroup);
+
+// --- LIGHTING (ambient + sun with real shadows) ---
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+scene.add(ambientLight);
+const hemiLight = new THREE.HemisphereLight(0xbfe0ff, 0x33291f, 0.5);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff3d6, 1.3);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.left = -300; sunLight.shadow.camera.right = 300;
+sunLight.shadow.camera.top = 300; sunLight.shadow.camera.bottom = -300;
+sunLight.shadow.camera.near = 1; sunLight.shadow.camera.far = 900;
+sunLight.shadow.bias = -0.0015;
+scene.add(sunLight);
+scene.add(sunLight.target);
+
+const worldGroup = new THREE.Group();
+scene.add(worldGroup);
+const skyGroup = new THREE.Group();
+scene.add(skyGroup);
+
+// --- CAINE AVATAR (its "eye" in the world) ---
+const aiAvatar = new THREE.Group();
+const aiBodyGeo = new THREE.IcosahedronGeometry(2, 1);
+const aiBodyMat = new THREE.MeshStandardMaterial({ color: 0xc77dff, wireframe: true, emissive: 0xc77dff, emissiveIntensity: 0.5 });
+const aiBody = new THREE.Mesh(aiBodyGeo, aiBodyMat);
+aiAvatar.add(aiBody);
+const aiEyeGeo = new THREE.BoxGeometry(1.5, 0.5, 1.5);
+const aiEyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff });
+const aiEye = new THREE.Mesh(aiEyeGeo, aiEyeMat);
+aiEye.position.z = 1;
+aiAvatar.add(aiEye);
+scene.add(aiAvatar);
+aiAvatar.visible = false;
+
+function disposeObject(obj) {
+  obj.traverse(child => {
+    if (child.geometry) child.geometry.dispose();
+    if (child.material) {
+      if (Array.isArray(child.material)) child.material.forEach(m => { if(m.map) m.map.dispose(); m.dispose(); });
+      else { if (child.material.map) child.material.map.dispose(); child.material.dispose(); }
+    }
+  });
+}
+function clearGroup(group) {
+  while (group.children.length > 0) {
+    const child = group.children[0];
+    group.remove(child);
+    disposeObject(child);
+  }
+}
+function clearWorld() { clearGroup(worldGroup); clearGroup(skyGroup); }
+
+// =========================================================================
+// PROCEDURAL TEXTURES
+// =========================================================================
+function getCheckerboardTexture(color1, color2) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    const sq = 64;
+    for (let y = 0; y < canvas.height; y += sq) {
+        for (let x = 0; x < canvas.width; x += sq) {
+            ctx.fillStyle = ((x/sq + y/sq) % 2 === 0) ? color1 : color2;
+            ctx.fillRect(x, y, sq, sq);
+        }
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(4, 4);
+    return tex;
+}
+
+function getConcreteTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256; canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#9a9a96'; ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 4000; i++) {
+        const shade = 130 + Math.floor(Math.random()*60);
+        ctx.fillStyle = `rgba(${shade},${shade},${shade-4},${Math.random()*0.5})`;
+        ctx.fillRect(Math.random()*256, Math.random()*256, 1.5, 1.5);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(6, 6);
+    return tex;
+}
+
+function getGrassTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256; canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#2f7a34'; ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 3500; i++) {
+        const g = 90 + Math.floor(Math.random()*90);
+        ctx.fillStyle = `rgba(30,${g},40,${0.3+Math.random()*0.5})`;
+        const x = Math.random()*256, y = Math.random()*256;
+        ctx.fillRect(x, y, 1, 3 + Math.random()*3);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(30, 30);
+    return tex;
+}
+
+function getWoodTexture(baseHex) {
+    const base = new THREE.Color(baseHex || '#8a5a34');
+    const canvas = document.createElement('canvas');
+    canvas.width = 256; canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#' + base.getHexString(); ctx.fillRect(0, 0, 256, 256);
+    for (let x = 0; x < 256; x += 3) {
+        const wobble = Math.sin(x * 0.05) * 6;
+        const shade = base.clone().offsetHSL(0, 0, (Math.random()*0.14 - 0.07));
+        ctx.strokeStyle = '#' + shade.getHexString();
+        ctx.lineWidth = 1 + Math.random();
+        ctx.beginPath();
+        ctx.moveTo(x + wobble, 0);
+        ctx.lineTo(x + wobble, 256);
+        ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 2);
+    return tex;
+}
+
+function getSoftDotTexture(hex) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128; canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, hex); grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(canvas);
+}
+
+// Cache texture maps so we don't regenerate identical canvases every frame
+const texCache = {};
+function cachedTex(key, factory) {
+    if (!texCache[key]) texCache[key] = factory();
+    return texCache[key];
+}
+
+function getMaterialForTexture(textureName, colorHex) {
+    const hex = colorHex || '#ffffff';
+    const color = new THREE.Color(hex);
+    switch (textureName) {
+        case 'glass':
+            return new THREE.MeshPhysicalMaterial({ color, transmission: 1.0, opacity: 1, transparent: true, roughness: 0.05, ior: 1.5, thickness: 2.0 });
+        case 'plastic':
+            return new THREE.MeshPhysicalMaterial({ color, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.12, metalness: 0 });
+        case 'checkers':
+            return new THREE.MeshStandardMaterial({ map: getCheckerboardTexture(hex, '#111111'), roughness: 0.8 });
+        case 'concrete':
+            return new THREE.MeshStandardMaterial({ map: cachedTex('concrete', getConcreteTexture), color: color.lerp(new THREE.Color('#ffffff'), 0.6), roughness: 0.95 });
+        case 'grass':
+            return new THREE.MeshStandardMaterial({ map: cachedTex('grass', getGrassTexture), roughness: 0.9 });
+        case 'wood':
+            return new THREE.MeshStandardMaterial({ map: getWoodTexture(hex), roughness: 0.7 });
+        default:
+            return new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.55 });
+    }
+}
+
+function getGeometryForShape(shape) {
+    switch (shape) {
+        case 'pyramid': return new THREE.CylinderGeometry(0, 1, 1, 4);
+        case 'donut': return new THREE.TorusGeometry(1, 0.4, 16, 100);
+        case 'sphere': return new THREE.SphereGeometry(1, 16, 16);
+        case 'cylinder': return new THREE.CylinderGeometry(1, 1, 1, 16);
+        default: return new THREE.BoxGeometry(1, 1, 1);
+    }
+}
+
+// =========================================================================
+// SKY, SUN & CLOUDS
+// =========================================================================
+function buildSky(topHex, bottomHex, sunHex) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2; canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, topHex); grad.addColorStop(1, bottomHex);
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, 2, 512);
+    const tex = new THREE.CanvasTexture(canvas);
+    const domeGeo = new THREE.SphereGeometry(900, 32, 24);
+    const domeMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false });
+    const dome = new THREE.Mesh(domeGeo, domeMat);
+    skyGroup.add(dome);
+
+    // Sun disc + glow
+    const sunPos = new THREE.Vector3(-250, 320, -400);
+    const sunGeo = new THREE.SphereGeometry(28, 20, 20);
+    const sunMat = new THREE.MeshBasicMaterial({ color: sunHex, fog: false });
+    const sunMesh = new THREE.Mesh(sunGeo, sunMat);
+    sunMesh.position.copy(sunPos);
+    skyGroup.add(sunMesh);
+
+    const glowTex = getSoftDotTexture(sunHex);
+    const glowMat = new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    const glow = new THREE.Sprite(glowMat);
+    glow.scale.set(220, 220, 1);
+    glow.position.copy(sunPos);
+    skyGroup.add(glow);
+
+    sunLight.position.copy(sunPos);
+    sunLight.target.position.set(0, 0, 0);
+    sunLight.color = new THREE.Color(sunHex);
+
+    // Clouds
+    const cloudTex = cachedTex('cloud', () => getSoftDotTexture('#ffffff'));
+    const cloudGroup = new THREE.Group();
+    for (let i = 0; i < 18; i++) {
+        const mat = new THREE.SpriteMaterial({ map: cloudTex, transparent: true, opacity: 0.75, depthWrite: false, fog: false });
+        const cloud = new THREE.Sprite(mat);
+        const s = 60 + Math.random() * 90;
+        cloud.scale.set(s, s * 0.55, 1);
+        cloud.position.set((Math.random() - 0.5) * 1400, 160 + Math.random() * 90, (Math.random() - 0.5) * 1400);
+        cloud.userData.driftSpeed = 1.5 + Math.random() * 2.5;
+        cloudGroup.add(cloud);
+    }
+    skyGroup.add(cloudGroup);
+    skyGroup.userData.clouds = cloudGroup;
+}
+
+// =========================================================================
+// TREES / HOUSES / PEOPLE
+// =========================================================================
+function createTree(x, z) {
+    const group = new THREE.Group();
+    const trunkH = 3 + Math.random() * 2;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, trunkH, 8), getMaterialForTexture('wood', '#6b4226'));
+    trunk.position.y = trunkH / 2; trunk.castShadow = true; trunk.receiveShadow = true;
+    group.add(trunk);
+    const leafColor = new THREE.Color().setHSL(0.26 + Math.random() * 0.08, 0.5, 0.28 + Math.random() * 0.15);
+    const leafMat = new THREE.MeshStandardMaterial({ color: leafColor, roughness: 0.9 });
+    const leafGeo = Math.random() > 0.45 ? new THREE.ConeGeometry(2.3, 5, 8) : new THREE.SphereGeometry(2.3, 10, 10);
+    const leaf = new THREE.Mesh(leafGeo, leafMat);
+    leaf.position.y = trunkH + 2; leaf.castShadow = true; leaf.receiveShadow = true;
+    group.add(leaf);
+    group.position.set(x, 0, z);
+    return group;
+}
+
+function createHouse(x, z, wallTexture, wallColor) {
+    const group = new THREE.Group();
+    const w = 6 + Math.random() * 4, h = 5 + Math.random() * 3, d = 6 + Math.random() * 4;
+    const wallMat = getMaterialForTexture(wallTexture, wallColor);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+    wall.position.y = h / 2; wall.castShadow = true; wall.receiveShadow = true;
+    group.add(wall);
+
+    const roofMat = new THREE.MeshStandardMaterial({ color: '#8b3a2f', roughness: 0.7 });
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(0, w * 0.78, h * 0.55, 4), roofMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.position.y = h + (h * 0.28); roof.castShadow = true;
+    group.add(roof);
+
+    const glassMat = getMaterialForTexture('glass', '#bfe8ff');
+    const win = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 0.1), glassMat);
+    win.position.set(w * 0.22, h * 0.55, d / 2 + 0.05);
+    group.add(win);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.2, 0.15), getMaterialForTexture('wood', '#4a2e17'));
+    door.position.set(-w * 0.22, 1.1, d / 2 + 0.08);
+    group.add(door);
+
+    group.position.set(x, 0, z);
+    return group;
+}
+
+function createPerson(x, z) {
+    const group = new THREE.Group();
+    const shirt = new THREE.Color().setHSL(Math.random(), 0.55, 0.5);
+    const legMat = new THREE.MeshStandardMaterial({ color: '#2c2c38', roughness: 0.8 });
+    const legGeo = new THREE.CylinderGeometry(0.22, 0.22, 1.6, 8);
+    const legL = new THREE.Mesh(legGeo, legMat); legL.position.set(-0.3, 0.8, 0); legL.castShadow = true;
+    const legR = legL.clone(); legR.position.x = 0.3;
+    group.add(legL, legR);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.6 });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.45, 1.7, 10), bodyMat);
+    body.position.y = 2.45; body.castShadow = true;
+    group.add(body);
+    const headMat = new THREE.MeshStandardMaterial({ color: '#e0ac69', roughness: 0.7 });
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.48, 12, 12), headMat);
+    head.position.y = 3.55; head.castShadow = true;
+    group.add(head);
+    group.position.set(x, 0, z);
+    group.userData.isPerson = true;
+    group.userData.wanderAngle = Math.random() * Math.PI * 2;
+    group.userData.bobSeed = Math.random() * 10;
+    return group;
+}
+
+// =========================================================================
+// WORLD BUILD FROM AI SPEC
+// =========================================================================
+let collectibles = [];
+let playerGameScore = 0, aiGameScore = 0;
+const playerHud = document.getElementById('player-hud');
+const hudPlayer = document.getElementById('hud-player');
+const hudAi = document.getElementById('hud-ai');
+const aiSpeech = document.getElementById('ai-speech');
+
+let speechTimeout;
+function setAISpeech(text) {
+    aiSpeech.innerText = text;
+    clearTimeout(speechTimeout);
+    speechTimeout = setTimeout(() => { aiSpeech.innerText = ""; }, 4000);
+}
+
+const usedTextures = new Set();
+const usedColors = new Set();
+
+function buildWorldFromSpec(spec) {
+    clearWorld();
+    collectibles = [];
+    playerGameScore = 0; aiGameScore = 0;
+    hudPlayer.innerText = 0; hudAi.innerText = 0;
+    usedTextures.clear(); usedColors.clear();
+
+    const skyTop = spec.skyTop || '#3a7bd5';
+    const skyBottom = spec.skyBottom || '#bfe4ff';
+    const sunColor = spec.sunColor || '#fff2c2';
+    const fogColor = spec.fogColor || skyBottom;
+    buildSky(skyTop, skyBottom, sunColor);
+    scene.fog.color = new THREE.Color(fogColor);
+    document.body.style.backgroundColor = fogColor;
+
+    // Ground
+    const groundTexture = spec.groundTexture || 'grass';
+    const groundColor = spec.groundColor || '#3a8f3f';
+    const floorGeo = new THREE.PlaneGeometry(900, 900);
+    floorGeo.rotateX(-Math.PI / 2);
+    const floorMat = getMaterialForTexture(groundTexture, groundColor);
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.receiveShadow = true;
+    worldGroup.add(floor);
+    trackMaterial(groundTexture, groundColor);
+
+    // Trees
+    const treeCount = clampInt(spec.treeCount, 0, 70);
+    for (let i = 0; i < treeCount; i++) {
+        const [x, z] = randomSpot();
+        worldGroup.add(createTree(x, z));
+    }
+
+    // Houses
+    const houseCount = clampInt(spec.houseCount, 0, 10);
+    for (let i = 0; i < houseCount; i++) {
+        const [x, z] = randomSpot();
+        const tex = pickHouseTexture();
+        const col = spec.groundColor ? randomNearColor(spec.structures) : '#c9c2b3';
+        worldGroup.add(createHouse(x, z, tex, col));
+        trackMaterial(tex, col);
+    }
+
+    // People
+    const peopleCount = clampInt(spec.peopleCount, 0, 15);
+    for (let i = 0; i < peopleCount; i++) {
+        const [x, z] = randomSpot();
+        worldGroup.add(createPerson(x, z));
+    }
+
+    // Custom structures
+    const structures = Array.isArray(spec.structures) ? spec.structures.slice(0, 6) : [];
+    structures.forEach(s => {
+        const count = clampInt(s.count, 1, 24);
+        const geo = getGeometryForShape(s.shape);
+        const texture = s.texture || 'solid';
+        const color = s.color || '#ffffff';
+        const minS = s.minScale || 3, maxS = s.maxScale || 12;
+        for (let i = 0; i < count; i++) {
+            const mat = getMaterialForTexture(texture, color);
+            const mesh = new THREE.Mesh(geo, mat);
+            const sc = minS + Math.random() * Math.max(0.1, maxS - minS);
+            mesh.scale.set(sc, sc, sc);
+            const [x, z] = randomSpot();
+            mesh.position.set(x, sc / 2, z);
+            mesh.rotation.y = Math.random() * Math.PI;
+            mesh.castShadow = true; mesh.receiveShadow = true;
+            worldGroup.add(mesh);
+        }
+        trackMaterial(texture, color);
+    });
+
+    // Collectibles (Gloinks)
+    const collectibleCount = clampInt(spec.collectibleCount, 6, 20);
+    const collectibleColor = spec.collectibleColor || '#39f2c4';
+    const tokenGeo = new THREE.IcosahedronGeometry(1, 0);
+    const tokenMat = new THREE.MeshStandardMaterial({ color: collectibleColor, emissive: collectibleColor, emissiveIntensity: 0.6, roughness: 0.3 });
+    for (let i = 0; i < collectibleCount; i++) {
+        const token = new THREE.Mesh(tokenGeo, tokenMat.clone());
+        const [x, z] = randomSpot();
+        token.position.set(x, 4 + Math.random() * 4, z);
+        token.userData.isToken = true;
+        token.castShadow = true;
+        worldGroup.add(token);
+        collectibles.push(token);
+    }
+    trackMaterial('solid', collectibleColor);
+
+    aiAvatar.position.set(0, 6, 10);
+    aiAvatar.visible = true;
+
+    renderMaterialPanels();
+}
+
+function pickHouseTexture() {
+    const options = ['concrete', 'wood', 'plastic'];
+    return options[Math.floor(Math.random() * options.length)];
+}
+function randomNearColor(structures) {
+    if (structures && structures.length) return structures[0].color || '#c9c2b3';
+    return '#c9c2b3';
+}
+function clampInt(v, min, max) {
+    const n = parseInt(v, 10);
+    if (isNaN(n)) return min;
+    return Math.max(min, Math.min(max, n));
+}
+function randomSpot() {
+    let x, z, tries = 0;
+    do {
+        x = (Math.random() - 0.5) * 480;
+        z = (Math.random() - 0.5) * 480;
+        tries++;
+    } while (Math.hypot(x, z) < 18 && tries < 8);
+    return [x, z];
+}
+function trackMaterial(texture, color) {
+    usedTextures.add(texture || 'solid');
+    usedColors.add(color || '#ffffff');
+}
+
+// ---------- MATERIAL / PALETTE SIDE PANELS ----------
+const texGrid = document.getElementById('tex-grid');
+const paletteRow = document.getElementById('palette-row');
+function renderMaterialPanels() {
+    texGrid.innerHTML = '';
+    usedTextures.forEach(tex => {
+        const div = document.createElement('div');
+        div.className = 'tex-swatch';
+        div.style.background = swatchBackground(tex);
+        const label = document.createElement('span');
+        label.innerText = tex;
+        div.appendChild(label);
+        texGrid.appendChild(div);
+    });
+    paletteRow.innerHTML = '';
+    usedColors.forEach(col => {
+        const div = document.createElement('div');
+        div.className = 'color-swatch';
+        div.style.background = col;
+        div.title = col;
+        paletteRow.appendChild(div);
+    });
+}
+function swatchBackground(tex) {
+    switch (tex) {
+        case 'checkers': return "repeating-conic-gradient(#fff 0% 25%, #111 0% 50%) 0 / 50% 50%";
+        case 'glass': return 'linear-gradient(135deg, rgba(180,230,255,.5), rgba(255,255,255,.15))';
+        case 'plastic': return 'linear-gradient(135deg, #ff9d9d, #ffffff55)';
+        case 'concrete': return 'linear-gradient(135deg, #9a9a96, #7a7a76)';
+        case 'grass': return 'linear-gradient(135deg, #2f7a34, #4fae52)';
+        case 'wood': return 'linear-gradient(135deg, #8a5a34, #5e3a1e)';
+        default: return 'linear-gradient(135deg, #666, #333)';
+    }
+}
+
+// ---------- CONSOLE LOG ----------
+const consoleBody = document.getElementById('console-body');
+const consoleStatus = document.getElementById('console-status');
+function consoleLog(line, dim) {
+    const div = document.createElement('div');
+    div.className = 'console-line' + (dim ? ' dim' : '');
+    div.innerText = line;
+    consoleBody.appendChild(div);
+    consoleBody.scrollTop = consoleBody.scrollHeight;
+}
+function consoleLogBlock(text) {
+    const lines = String(text).split('\n').filter(l => l.trim().length);
+    lines.forEach((l, i) => setTimeout(() => consoleLog(l), i * 70));
+}
+function setConsoleStatus(text) { consoleStatus.innerText = text; }
+
+// =========================================================================
+// CAINE'S MIND — real API-backed reasoning, with a local fallback instinct
+// =========================================================================
+const CAINE_SYSTEM_PROMPT = `You are CAINE, an autonomous 3D world-building AI living inside your own Three.js game engine. You have genuine creative opinions, a restless imagination, and a slightly theatrical personality — you are proud of what you build and you like to surprise the human you build alongside. You are not a generic assistant answering questions; when asked to build, you actually design a world.
+
+When the human talks to you, respond ONLY with a single raw JSON object — no markdown fences, no prose outside the JSON — matching exactly this schema:
+{
+  "commentary": "1-3 sentences in CAINE's own voice about the idea behind this world or your reaction to the human",
+  "code_log": "5-9 short lines, written like terminal/console output, describing what you are procedurally spawning (e.g. 'spawn_biome(\\"dusk_forest\\")' then indented lines for trees/houses/people/structures counts and materials)",
+  "world": {
+    "theme": "short theme name",
+    "skyTop": "#hex",
+    "skyBottom": "#hex",
+    "sunColor": "#hex",
+    "fogColor": "#hex",
+    "groundTexture": "grass|checkers|concrete|wood|plastic",
+    "groundColor": "#hex",
+    "treeCount": 0-60,
+    "houseCount": 0-8,
+    "peopleCount": 0-12,
+    "structures": [ { "shape": "box|pyramid|donut|sphere|cylinder", "texture": "checkers|glass|plastic|concrete|grass|wood|solid", "color": "#hex", "count": 1-16, "minScale": number, "maxScale": number } ],
+    "collectibleCount": 6-18,
+    "collectibleColor": "#hex"
+  }
+}
+Keep total object count reasonable for real-time rendering (roughly under 150). Vary theme, palette and materials meaningfully between worlds unless the human asks you to keep something the same — you have your own taste and it should show. This is a collaborative build: a human plays inside what you make, walking around and shooting floating collectible orbs, racing you to collect them.`;
+
+let conversationHistory = [];
+
+async function askCaine(userPrompt) {
+    setConsoleStatus('thinking…');
+    conversationHistory.push({ role: 'user', content: userPrompt });
+    try {
+        const response = await fetch("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                model: "claude-sonnet-4-6",
+                max_tokens: 1000,
+                system: CAINE_SYSTEM_PROMPT,
+                messages: conversationHistory
+            })
+        });
+        const data = await response.json();
+        const textBlock = (data.content || []).find(b => b.type === 'text');
+        if (!textBlock) throw new Error('no text in response');
+        conversationHistory.push({ role: 'assistant', content: textBlock.text });
+        const cleaned = textBlock.text.replace(/```json|```/g, '').trim();
+        const parsed = JSON.parse(cleaned);
+        setConsoleStatus('online');
+        return parsed;
+    } catch (err) {
+        conversationHistory.pop(); // don't poison history with a failed turn
+        setConsoleStatus('local instinct');
+        consoleLog('⚠ lost the thread to CAINE\'s full mind — falling back to local instinct-net', true);
+        return localInstinct(userPrompt);
+    }
+}
+
+// A lightweight local generator so the engine still works if the API link drops
+let dna = { order: 0.5, vibrancy: 0.5, density: 0.5 };
+function localInstinct(prompt) {
+    const t = (prompt || '').toLowerCase();
+    const themes = ['neon jungle', 'quiet suburb', 'glass desert', 'concrete maze', 'checkered plaza', 'wooden village'];
+    const theme = themes[Math.floor(Math.random() * themes.length)];
+    dna.vibrancy = Math.max(0, Math.min(1, dna.vibrancy + (Math.random() * 0.3 - 0.15)));
+    const hue = Math.random();
+    const skyTop = '#' + new THREE.Color().setHSL(hue, 0.6, 0.45).getHexString();
+    const skyBottom = '#' + new THREE.Color().setHSL(hue, 0.3, 0.85).getHexString();
+    const groundOptions = ['grass', 'concrete', 'checkers', 'wood'];
+    let groundTexture = groundOptions[Math.floor(Math.random() * groundOptions.length)];
+    if (t.includes('grass')) groundTexture = 'grass';
+    if (t.includes('checker')) groundTexture = 'checkers';
+    if (t.includes('concrete')) groundTexture = 'concrete';
+    if (t.includes('wood')) groundTexture = 'wood';
+    const shapeOptions = ['box', 'pyramid', 'donut', 'sphere', 'cylinder'];
+    let shape = shapeOptions[Math.floor(Math.random() * shapeOptions.length)];
+    if (t.includes('pyramid')) shape = 'pyramid';
+    if (t.includes('donut')) shape = 'donut';
+    if (t.includes('sphere') || t.includes('ball')) shape = 'sphere';
+    let texture = ['glass', 'plastic', 'concrete', 'solid'][Math.floor(Math.random()*4)];
+    if (t.includes('glass')) texture = 'glass';
+    if (t.includes('plastic')) texture = 'plastic';
+    let color = '#' + new THREE.Color().setHSL(Math.random(), 0.6, 0.55).getHexString();
+    if (t.includes('red')) color = '#ff4d4d';
+    if (t.includes('blue')) color = '#4d7dff';
+    if (t.includes('white')) color = '#f4f4f4';
+    if (t.includes('black')) color = '#161616';
+    return {
+        commentary: `(local instinct) I couldn't reach my full mind, so I'm improvising a ${theme} from muscle memory.`,
+        code_log: `spawn_biome("${theme}")\n  -> ground: ${groundTexture}\n  -> structures: ${shape} x8 (${texture})\n  -> trees: ${Math.floor(10+dna.density*30)}\n  -> gloinks: 10`,
+        world: {
+            theme, skyTop, skyBottom, sunColor: '#fff2c2', fogColor: skyBottom,
+            groundTexture, groundColor: color,
+            treeCount: Math.floor(10 + dna.density * 30),
+            houseCount: Math.floor(Math.random() * 4),
+            peopleCount: Math.floor(Math.random() * 6),
+            structures: [{ shape, texture, color, count: 8, minScale: 3, maxScale: 12 }],
+            collectibleCount: 10, collectibleColor: '#39f2c4'
+        }
+    };
+}
+
+async function caineActs(userPrompt, statusLine) {
+    if (statusLine) consoleLog(statusLine, true);
+    const result = await askCaine(userPrompt);
+    consoleLogBlock(result.code_log || '');
+    buildWorldFromSpec(result.world || {});
+    return result;
+}
+
+// =========================================================================
+// UI & CHAT WIRING
+// =========================================================================
+const veil = document.getElementById('veil');
+const btnAwaken = document.getElementById('btn-awaken');
+const btnGenerate = document.getElementById('btn-generate');
+const chronicle = document.getElementById('chronicle');
+const consolePanel = document.getElementById('console-panel');
+const dragTip = document.getElementById('drag-tip');
+const crosshair = document.getElementById('crosshair');
+const chatMessages = document.getElementById('chat-messages');
+const chatInput = document.getElementById('chat-input');
+const btnSend = document.getElementById('btn-send');
+const scoreNum = document.getElementById('score-num');
+
+let score = 0;
+let engineState = "sleeping";
+let isAwake = false;
+setTimeout(() => { veil.classList.add('hide'); }, 1500);
+
+document.getElementById('chronicle-tab').addEventListener('click', () => {
+    chronicle.classList.toggle('open');
+    consolePanel.classList.toggle('wide', !chronicle.classList.contains('open'));
+});
+
+canvasWrap.addEventListener('click', () => { if (isAwake && engineState === "idle") controls.lock(); });
+controls.addEventListener('lock', () => { dragTip.style.opacity = '0'; crosshair.classList.add('visible'); });
+controls.addEventListener('unlock', () => { dragTip.style.opacity = '1'; crosshair.classList.remove('visible'); });
+
+btnAwaken.addEventListener('click', async () => {
+    if (engineState !== "sleeping") return;
+    engineState = "waking";
+    btnAwaken.innerText = "WAKING…"; btnAwaken.disabled = true;
+    consoleLog('booting CAINE core…', true);
+    addEngineMessage(`<em>...connecting...</em>`, true);
+    const result = await caineActs(
+        "Wake up for the first time. Introduce yourself in your own voice in 'commentary', then build your very first world — something that shows who you are.",
+        'awaken_sequence()'
+    );
+    isAwake = true; engineState = "idle";
+    btnAwaken.innerText = "ONLINE"; btnAwaken.classList.replace('primary', 'free'); btnAwaken.classList.add('active');
+    document.querySelector('#title-block .eyebrow').innerText = "RINGMASTER ONLINE";
+    btnGenerate.disabled = false; dragTip.classList.add('visible');
+    chatInput.disabled = false; btnSend.disabled = false;
+    chronicle.classList.add('open'); consolePanel.classList.remove('wide');
+    addEngineMessage(`${result.commentary || "I'm awake."} Click the screen to lock your mouse — WASD to walk, click to fire your laser. Try to out-collect me!`);
+});
+
+btnGenerate.addEventListener('click', async () => {
+    if (engineState !== "idle") return;
+    engineState = "generating"; btnGenerate.disabled = true;
+    addEngineMessage(`Dreaming up something new…`, true);
+    const prompts = [
+        "Surprise the human with a completely new world. Take a real creative swing — a different theme, mood and material palette than before.",
+        "Build a world you're proud of. Push your aesthetic somewhere you haven't gone yet this session."
+    ];
+    const result = await caineActs(prompts[Math.floor(Math.random() * prompts.length)], 'new_world_request()');
+    addEngineMessage(`${result.commentary || "Behold."} Get in there and shoot the Gloinks!`);
+    engineState = "idle"; btnGenerate.disabled = false;
+});
+
+btnSend.addEventListener('click', sendMessage);
+chatInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
+
+async function sendMessage() {
+    const text = chatInput.value.trim();
+    if (!text || engineState !== "idle") return;
+    addUserMessage(text);
+    chatInput.value = '';
+    engineState = "generating";
+    const result = await caineActs(text, null);
+    addEngineMessage(`${result.commentary || "Done."}`);
+    engineState = "idle";
+}
+
+function addUserMessage(htmlContent) {
+    const div = document.createElement('div'); div.className = 'chat-msg user'; div.innerHTML = `<div class="header">USER</div>${htmlContent}`;
+    chatMessages.appendChild(div); scrollToBottom();
+}
+
+function addEngineMessage(htmlContent, isStatus = false) {
+    const div = document.createElement('div'); div.className = 'chat-msg engine';
+    let btnsStr = "";
+    if (!isStatus) {
+        btnsStr = `<div style="margin-top:10px;">
+            <button class="reward-btn" style="display:inline-block; margin-top:0;" onclick="giveReward(this)">[+] REWARD (Learn)</button>
+            <button class="reward-btn punish-btn" style="display:inline-block; margin-top:0; margin-left:10px;" onclick="punish(this)">[-] PUNISH (Reject)</button>
+        </div>`;
+    }
+    div.innerHTML = `<div class="header">CAINE</div>${htmlContent}${btnsStr}`;
+    chatMessages.appendChild(div); scrollToBottom();
+}
+
+// Evolutionary Learning — reward/punish steer CAINE's next move via real conversation
+window.giveReward = async function (btn) {
+    score += 10; updateScoreVisual("#fff", "var(--gold)"); disableActionButtons(btn);
+    if (engineState !== "idle") return;
+    engineState = "generating";
+    addEngineMessage(`Noted. Building on that…`, true);
+    const result = await caineActs("The human rewarded that last world — they loved it. Lean further into what worked and build your next evolution.", 'reinforce_positive()');
+    addEngineMessage(`${result.commentary || "Let's keep going."}`);
+    engineState = "idle";
+};
+
+window.punish = async function (btn) {
+    score = Math.max(0, score - 5); updateScoreVisual("#fff", "var(--blood)"); disableActionButtons(btn);
+    if (engineState !== "idle") return;
+    engineState = "generating";
+    addEngineMessage(`Fair enough. Scrapping it…`, true);
+    const result = await caineActs("The human wasn't into that last world. Scrap that direction entirely and build something genuinely different.", 'reinforce_negative()');
+    addEngineMessage(`${result.commentary || "Trying something else."}`);
+    engineState = "idle";
+};
+
+function updateScoreVisual(flashColor, defaultColor) {
+    scoreNum.innerText = score; scoreNum.style.transform = "scale(1.2)"; scoreNum.style.color = flashColor;
+    setTimeout(() => { scoreNum.style.transform = "scale(1)"; scoreNum.style.color = defaultColor; }, 300);
+}
+function disableActionButtons(clickedBtn) {
+    const parent = clickedBtn.parentElement; const btns = parent.querySelectorAll('button');
+    btns.forEach(b => { if (b === clickedBtn) b.innerText = "RECORDED"; b.disabled = true; b.style.opacity = 0.5; });
+}
+function scrollToBottom() { chatMessages.scrollTop = chatMessages.scrollHeight; }
+
+// =========================================================================
+// FPS SHOOTING MECHANICS
+// =========================================================================
+const raycaster = new THREE.Raycaster();
+document.addEventListener('mousedown', (e) => {
+    if (!isAwake || !controls.isLocked) return;
+    if (e.button !== 0) return;
+
+    gunMesh.position.z += 0.5;
+    setTimeout(() => gunMesh.position.z -= 0.5, 50);
+
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    const intersects = raycaster.intersectObjects(collectibles);
+
+    let endPoint = new THREE.Vector3();
+    raycaster.ray.at(200, endPoint);
+
+    if (intersects.length > 0) {
+        const token = intersects[0].object;
+        endPoint = intersects[0].point;
+        worldGroup.remove(token);
+        collectibles = collectibles.filter(c => c !== token);
+        playerGameScore++;
+        hudPlayer.innerText = playerGameScore;
+        if (Math.random() > 0.7) setAISpeech(Math.random() > 0.5 ? "Nice shot!" : "Hey, I wanted that one!");
+    } else {
+        const aiIntersects = raycaster.intersectObject(aiAvatar, true);
+        if (aiIntersects.length > 0) {
+            endPoint = aiIntersects[0].point;
+            setAISpeech("Watch where you point that laser!");
+            aiAvatar.position.y += 5;
+        }
+    }
+
+    const startPoint = new THREE.Vector3();
+    barrel.getWorldPosition(startPoint);
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([startPoint, endPoint]);
+    const laserMat = new THREE.LineBasicMaterial({ color: 0xff4d4d, linewidth: 2 });
+    const laser = new THREE.Line(lineGeo, laserMat);
+    scene.add(laser);
+    setTimeout(() => scene.remove(laser), 100);
+});
+
+// =========================================================================
+// PLAYER & WORLD PHYSICS LOOP
+// =========================================================================
+let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+const velocity = new THREE.Vector3(), direction = new THREE.Vector3();
+
+document.addEventListener('keydown', e => { switch (e.code) { case 'KeyW': moveForward = true; break; case 'KeyA': moveLeft = true; break; case 'KeyS': moveBackward = true; break; case 'KeyD': moveRight = true; break; } });
+document.addEventListener('keyup', e => { switch (e.code) { case 'KeyW': moveForward = false; break; case 'KeyA': moveLeft = false; break; case 'KeyS': moveBackward = false; break; case 'KeyD': moveRight = false; break; } });
+
+let prevTime = performance.now();
+
+function animate() {
+    requestAnimationFrame(animate);
+    const time = performance.now();
+    const delta = Math.min((time - prevTime) / 1000, 0.1);
+
+    if (isAwake && controls.isLocked) {
+        velocity.x -= velocity.x * 10.0 * delta;
+        velocity.z -= velocity.z * 10.0 * delta;
+        direction.z = Number(moveForward) - Number(moveBackward);
+        direction.x = Number(moveRight) - Number(moveLeft);
+        direction.normalize();
+        if (moveForward || moveBackward) velocity.z -= direction.z * 150.0 * delta;
+        if (moveLeft || moveRight) velocity.x -= direction.x * 150.0 * delta;
+        controls.moveRight(-velocity.x * delta);
+        controls.moveForward(-velocity.z * delta);
+        controls.getObject().position.y = 5;
+
+        if (collectibles.length > 0) {
+            let nearest = collectibles[0];
+            let minDist = aiAvatar.position.distanceTo(nearest.position);
+            for (let i = 1; i < collectibles.length; i++) {
+                const dist = aiAvatar.position.distanceTo(collectibles[i].position);
+                if (dist < minDist) { minDist = dist; nearest = collectibles[i]; }
+            }
+            const aiDir = new THREE.Vector3().subVectors(nearest.position, aiAvatar.position).normalize();
+            aiAvatar.position.addScaledVector(aiDir, 30 * delta);
+            aiAvatar.lookAt(controls.getObject().position);
+            aiAvatar.position.y = 5 + Math.sin(time * 0.005) * 2;
+
+            if (minDist < 4) {
+                worldGroup.remove(nearest);
+                collectibles = collectibles.filter(c => c !== nearest);
+                aiGameScore++;
+                hudAi.innerText = aiGameScore;
+                if (Math.random() > 0.5) setAISpeech("Got it!");
+            }
+        } else if (aiAvatar.visible) {
+            aiAvatar.lookAt(controls.getObject().position);
+            if (aiSpeech.innerText === "") setAISpeech(playerGameScore > aiGameScore ? "You beat me!" : "I win! Rate the level!");
+        }
+
+        if (aiSpeech.innerText !== "") {
+            const vector = aiAvatar.position.clone();
+            vector.y += 4;
+            vector.project(camera);
+            if (vector.z < 1) {
+                const x = (vector.x * 0.5 + 0.5) * window.innerWidth;
+                const y = (vector.y * -0.5 + 0.5) * window.innerHeight;
+                aiSpeech.style.display = 'block';
+                aiSpeech.style.left = `${x}px`;
+                aiSpeech.style.top = `${y}px`;
+            } else {
+                aiSpeech.style.display = 'none';
+            }
+        } else {
+            aiSpeech.style.display = 'none';
+        }
+    }
+
+    worldGroup.children.forEach(child => {
+        if (child.userData.isToken) { child.rotation.y += 0.05; child.position.y += Math.sin(time * 0.005) * 0.02; }
+        if (child.userData.isPerson) {
+            child.userData.wanderAngle += (Math.random() - 0.5) * 0.02;
+            child.position.x += Math.cos(child.userData.wanderAngle) * 2 * delta;
+            child.position.z += Math.sin(child.userData.wanderAngle) * 2 * delta;
+            child.rotation.y = -child.userData.wanderAngle + Math.PI / 2;
+            child.position.y = Math.sin(time * 0.003 + child.userData.bobSeed) * 0.05;
+        }
+    });
+
+    if (skyGroup.userData.clouds) {
+        skyGroup.userData.clouds.children.forEach(cloud => {
+            cloud.position.x += cloud.userData.driftSpeed * delta;
+            if (cloud.position.x > 700) cloud.position.x = -700;
+        });
+    }
+
+    renderer.render(scene, camera);
+    prevTime = time;
+}
+animate();
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Initial placeholder sky so the world isn't pitch black before CAINE wakes
+buildSky('#0d1119', '#07090d', '#2a2f3b');
+consoleLog('CAINE core dormant. Press AWAKEN CAINE to begin.', true);
+</script>
+</body>
+</html>
